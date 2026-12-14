@@ -105,25 +105,11 @@
     "_meta": {"title": "Continuation frame"}
   },
   "80": {
-    "class_type": "CreateVideo",
-    "inputs": {
-      "bit_depth": "auto",
-      "chroma_subsampling": "auto",
-      "codec": "none",
-      "color_space": "sRGB",
-      "fps": "{{FPS}}",
-      "images": ["8", 0]
-    },
-    "_meta": {"title": "Create Video"}
-  },
-  "81": {
-    "class_type": "SaveVideo",
+    "class_type": "SaveImage",
     "inputs": {
       "filename_prefix": "video/continuum",
-      "format": "auto",
-      "format.codec": "auto",
-      "video": ["80", 0]
+      "images": ["8", 0]
     },
-    "_meta": {"title": "Save Video"}
+    "_meta": {"title": "Save Frames"}
   }
 }

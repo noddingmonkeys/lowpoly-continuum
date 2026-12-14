@@ -175,56 +175,69 @@ def download_output(history: dict[str, Any], base_url: str, out_path: str | Path
     if not candidates:
         raise RuntimeError("ComfyUI finished but returned no image/video outputs")
     video_like = [c for c in candidates if Path(c["filename"]).suffix.lower() in {".mp4", ".webm", ".mov", ".mkv", ".gif"}]
-    chosen = video_like[0] if video_like else candidates[0]
-    query = urllib.parse.urlencode(
-        {
-            "filename": chosen["filename"],
-            "subfolder": chosen.get("subfolder", ""),
-            "type": chosen.get("type", "output"),
-        }
-    )
-    url = base_url.rstrip("/") + "/view?" + query
-    raw = urllib.request.urlopen(url, timeout=300).read()
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    raw_path = out.with_suffix(Path(chosen["filename"]).suffix or ".mp4")
-    raw_path.write_bytes(raw)
-    if raw_path.suffix.lower() == ".mp4":
-        os.replace(raw_path, out)
-    elif raw_path.suffix.lower() == ".gif":
-        media.run_ffmpeg(["-i", str(raw_path), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps), str(out)])
-        raw_path.unlink(missing_ok=True)
-    else:
-        media.run_ffmpeg(["-i", str(raw_path), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps), "-an", str(out)])
-        raw_path.unlink(missing_ok=True)
-    if not video_like:
-        # Image sequence output: encode the downloaded images in filename order.
-        images = [c for c in candidates if Path(c["filename"]).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}]
-        if len(images) > 1:
-            tmpdir = out.parent / (out.stem + "_frames")
-            tmpdir.mkdir(parents=True, exist_ok=True)
-            for idx, item in enumerate(images):
-                q = urllib.parse.urlencode(
-                    {"filename": item["filename"], "subfolder": item.get("subfolder", ""), "type": item.get("type", "output")}
-                )
-                (tmpdir / f"frame_{idx:05d}.png").write_bytes(urllib.request.urlopen(base_url + "/view?" + q, timeout=120).read())
-            media.run_ffmpeg(
-                [
-                    "-framerate",
-                    str(fps),
-                    "-i",
-                    str(tmpdir / "frame_%05d.png"),
-                    "-c:v",
-                    "libx264",
-                    "-pix_fmt",
-                    "yuv420p",
-                    "-r",
-                    str(fps),
-                    "-an",
-                    str(out),
-                ]
+    if video_like:
+        chosen = video_like[0]
+        query = urllib.parse.urlencode(
+            {
+                "filename": chosen["filename"],
+                "subfolder": chosen.get("subfolder", ""),
+                "type": chosen.get("type", "output"),
+            }
+        )
+        url = base_url.rstrip("/") + "/view?" + query
+        raw = urllib.request.urlopen(url, timeout=300).read()
+        raw_path = out.with_suffix(Path(chosen["filename"]).suffix or ".mp4")
+        raw_path.write_bytes(raw)
+        if raw_path.suffix.lower() == ".mp4":
+            os.replace(raw_path, out)
+        elif raw_path.suffix.lower() == ".gif":
+            media.run_ffmpeg(["-i", str(raw_path), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps), "-y", str(out)])
+            raw_path.unlink(missing_ok=True)
+        else:
+            media.run_ffmpeg(["-i", str(raw_path), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps), "-an", "-y", str(out)])
+            raw_path.unlink(missing_ok=True)
+        return {"file": str(out), "source": chosen["filename"], "prompt_id": None}
+
+    images = [c for c in candidates if Path(c["filename"]).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}]
+    if not images:
+        raise RuntimeError("ComfyUI returned no recognized video or image files")
+    images.sort(key=lambda x: x.get("filename", ""))
+    tmpdir = out.parent / (out.stem + "_frames")
+    tmpdir.mkdir(parents=True, exist_ok=True)
+    try:
+        for idx, item in enumerate(images):
+            q = urllib.parse.urlencode(
+                {"filename": item["filename"], "subfolder": item.get("subfolder", ""), "type": item.get("type", "output")}
             )
-            for p in tmpdir.glob("*"):
+            data = urllib.request.urlopen(base_url.rstrip("/") + "/view?" + q, timeout=120).read()
+            (tmpdir / f"frame_{idx:05d}.png").write_bytes(data)
+        media.run_ffmpeg(
+            [
+                "-framerate",
+                str(fps),
+                "-i",
+                str(tmpdir / "frame_%05d.png"),
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-r",
+                str(fps),
+                "-an",
+                "-y",
+                str(out),
+            ]
+        )
+    finally:
+        for p in tmpdir.glob("*"):
+            try:
                 p.unlink(missing_ok=True)
+            except Exception:
+                pass
+        try:
             tmpdir.rmdir()
-    return {"file": str(out), "source": chosen["filename"], "prompt_id": None}
+        except Exception:
+            pass
+    return {"file": str(out), "source": images[0]["filename"], "prompt_id": None}
