@@ -1,0 +1,10 @@
+# LowPoly Continuum — core runtime (no PyTorch required)
+# The built-in procedural renderer and all UI/server code use only these.
+imageio-ffmpeg>=0.5.1
+Pillow>=10.0.0
+
+# Optional neural voices (CPU). Model weights are downloaded from the UI.
+edge-tts>=7.0.0
+kokoro-onnx>=0.4.7
+piper-tts>=1.9.1
+soundfile>=0.12.1

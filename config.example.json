@@ -1,0 +1,59 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8765
+  },
+  "paths": {
+    "projects": "projects",
+    "models": "models",
+    "workflows": "workflows"
+  },
+  "render": {
+    "target_min": 23.0,
+    "target_max": 30.0,
+    "target_default": 26.0,
+    "tail_seconds": 0.35,
+    "min_segment_seconds": 2.0,
+    "hold_seconds": 3.0,
+    "continuity_threshold": 0.86,
+    "max_retries": 1
+  },
+  "hardware": {
+    "profile": "auto",
+    "vram_gb": null,
+    "quality": "balanced",
+    "aspect": "16:9",
+    "low_vram": true,
+    "fps": null,
+    "width": null,
+    "height": null,
+    "segment_seconds": null,
+    "max_segment_seconds": null
+  },
+  "review": {
+    "voice": true,
+    "segments": true,
+    "timeout_seconds": 0
+  },
+  "models": {
+    "video_default": "auto",
+    "tts_default": "auto",
+    "lipsync_default": "auto",
+    "comfyui_url": "http://127.0.0.1:8188",
+    "comfyui_workflow": "workflows/ltx_i2v_api.template.json",
+    "comfyui_timeout": 1800,
+    "video_command": "",
+    "kokoro_onnx": "models/kokoro/kokoro-v1.0.onnx",
+    "kokoro_voices": "models/kokoro/voices-v1.0.bin",
+    "tts_command": "",
+    "piper_bin": "",
+    "piper_model": "",
+    "wav2lip_dir": "",
+    "wav2lip_checkpoint": "",
+    "lipsync_command": ""
+  },
+  "style": {
+    "positive": "",
+    "negative": ""
+  }
+}

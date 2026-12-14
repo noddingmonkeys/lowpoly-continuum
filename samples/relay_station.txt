@@ -1,0 +1,11 @@
+# title: Relay Station
+# style: An abandoned orbital relay station, narrow corridors, green emergency lighting, dust in the air.
+# character KAI: rate=0; pitch=1
+# character VERA: rate=1; pitch=3
+
+KAI: The airlock is jammed. Give me a second.
+VERA: We don't have a second. The reactor clock is already red.
+KAI: Then help me with this panel instead of counting.
+VERA: Fine. On three. One. Two.
+KAI: Wait. Did you hear that?
+VERA: That's the station. It's been talking since we docked.

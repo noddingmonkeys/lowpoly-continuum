@@ -1,0 +1,35 @@
+# local state
+config.json
+usage.json
+projects/
+previews/
+models/
+.env
+.venv/
+venv/
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# builds / media
+*.mp4
+*.mov
+*.webm
+*.wav
+*.jpg
+*.jpeg
+*.png
+!docs/*.png
+!samples/*.png
+*.log
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LowPoly Continuum</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><span></span><span></span><span></span></div>
+        <div>
+          <h1>LowPoly<br><em>Continuum</em></h1>
+          <p>local continuation studio</p>
+        </div>
+      </div>
+      <button class="btn primary wide" id="newBtn"><span class="plus">+</span> New scene</button>
+      <div class="side-section">
+        <div class="side-label">Recent scenes</div>
+        <div id="projectList" class="project-list"><div class="empty-mini">No scenes yet.</div></div>
+      </div>
+      <div class="side-section side-bottom">
+        <div class="usage-mini" id="usageMini"></div>
+        <button class="btn ghost wide" id="settingsBtn">⚙ Settings</button>
+        <div class="side-foot">
+          <span class="dot ok"></span> localhost only
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="crumb" id="crumb"><span class="muted">Workspace</span> / <span id="crumbName">New scene</span></div>
+        <div class="top-actions">
+          <button class="btn ghost" id="consoleBtn" title="Toggle AI console">▤ AI console</button>
+          <button class="btn ghost" id="refreshBtn" title="Refresh">↻</button>
+          <button class="btn primary" id="runBtn" disabled>▶ Run</button>
+          <button class="btn danger hidden" id="cancelBtn">■ Stop</button>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <div class="stage" id="stage">
+          <div class="empty-stage" id="emptyStage">
+            <div class="empty-art">
+              <div class="poly p1"></div><div class="poly p2"></div><div class="poly p3"></div>
+              <div class="scan"></div>
+            </div>
+            <div class="empty-copy">
+              <p class="eyebrow">23–30 second generated scenes</p>
+              <h2>Write a scene.<br>Keep the camera moving.</h2>
+              <p class="muted">Generate short segments, carry the last frame into the next clip, add character voices and lip-sync. Everything runs on your machine.</p>
+              <button class="btn primary" id="emptyNewBtn">Create your first scene →</button>
+            </div>
+          </div>
+
+          <div class="project-view hidden" id="projectView">
+            <div class="project-head">
+              <div>
+                <div class="eyebrow" id="projectEyebrow">DRAFT</div>
+                <h2 id="projectTitle">Untitled scene</h2>
+                <div class="meta-row" id="projectMeta"></div>
+              </div>
+              <div class="project-actions">
+                <button class="btn ghost" id="editProjectBtn">Edit setup</button>
+                <button class="btn ghost" id="scriptBtn">Script</button>
+              </div>
+            </div>
+
+            <div class="stepper" id="stepper"></div>
+
+            <div class="review-banner hidden" id="reviewBanner">
+              <div class="review-copy">
+                <div class="review-kicker">HUMAN REVIEW</div>
+                <div id="reviewMessage"></div>
+              </div>
+              <div class="review-actions" id="reviewActions"></div>
+            </div>
+
+            <div class="project-grid">
+              <div class="panel preview-panel">
+                <div class="panel-head">
+                  <div class="panel-title">Preview</div>
+                  <div class="preview-switch" id="previewSwitch"></div>
+                </div>
+                <div class="video-wrap" id="videoWrap">
+                  <div class="video-empty">Render a segment to see it here.</div>
+                </div>
+                <div class="preview-info" id="previewInfo"></div>
+                <div class="segment-strip" id="segmentStrip"></div>
+              </div>
+
+              <div class="panel side-panel">
+                <div class="panel-head">
+                  <div class="panel-title">Controls</div>
+                  <span class="pill" id="modePill">auto</span>
+                </div>
+                <div class="control-block">
+                  <label class="label">Video model</label>
+                  <select id="videoModel"></select>
+                  <div class="model-note" id="videoModelNote"></div>
+                </div>
+                <div class="control-block">
+                  <label class="label">Voice model</label>
+                  <select id="ttsModel"></select>
+                  <div class="model-note" id="ttsModelNote"></div>
+                </div>
+                <div class="control-block">
+                  <label class="label">Lip-sync</label>
+                  <select id="lipsyncModel"></select>
+                  <div class="model-note" id="lipsyncModelNote"></div>
+                </div>
+                <div class="control-block inline">
+                  <div>
+                    <label class="label">Review pauses</label>
+                    <div class="tiny muted">Voice + each clip</div>
+                  </div>
+                  <button class="switch on" id="reviewSwitch" aria-label="Toggle review pauses"><span></span></button>
+                </div>
+                <div class="control-block">
+                  <label class="label">Continuity target</label>
+                  <div class="bar"><span id="continuityBar"></span></div>
+                  <div class="tiny muted" id="continuityText">Boundary QA starts after the first clip.</div>
+                </div>
+                <div class="control-block">
+                  <div class="label-row"><label class="label">Voice cast</label><button class="link" id="openVoiceBtn">Edit</button></div>
+                  <div id="castList" class="cast-list"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel timeline-panel">
+              <div class="panel-head">
+                <div class="panel-title">Continuation timeline</div>
+                <div class="tiny muted" id="timelineHint">Each clip starts from the last frame of the previous one.</div>
+              </div>
+              <div id="timeline" class="timeline"></div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="console hidden" id="consolePanel">
+          <div class="console-head">
+            <div class="console-tabs">
+              <button class="tab active" data-tab="console">Console</button>
+              <button class="tab" data-tab="usage">Usage</button>
+              <button class="tab" data-tab="models">Models</button>
+            </div>
+            <button class="icon-btn" id="closeConsole">×</button>
+          </div>
+          <div class="console-body" id="consoleConsole">
+            <div class="console-empty">Pipeline events will stream here.</div>
+          </div>
+          <div class="console-body hidden" id="consoleUsage"></div>
+          <div class="console-body hidden" id="consoleModels"></div>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <!-- New / edit project modal -->
+  <div class="modal-backdrop hidden" id="projectModal">
+    <div class="modal wide-modal">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow" id="modalEyebrow">NEW SCENE</div>
+          <h2 id="modalTitle">Set up a continuation scene</h2>
+        </div>
+        <button class="icon-btn" data-close="projectModal">×</button>
+      </div>
+      <div class="modal-body modal-grid">
+        <div class="modal-main">
+          <label class="label">Script <span class="muted small">— one character line per row</span></label>
+          <textarea id="scriptInput" class="script-input" spellcheck="false"></textarea>
+          <div class="script-hint">
+            <span><code># character MARA: voice=Microsoft Zira Desktop; rate=0; pitch=2</code></span>
+            <span><code>MARA: We should not be here.</code></span>
+          </div>
+
+          <div class="subhead">
+            <h3>Cast & voices</h3>
+            <button class="link" id="refreshVoices">Refresh voices</button>
+          </div>
+          <div id="castEditor" class="cast-editor"></div>
+
+          <div class="subhead">
+            <h3>Prompt lock</h3>
+            <span class="tiny muted">Optional — appended to every segment</span>
+          </div>
+          <label class="label">Style bible</label>
+          <textarea id="styleInput" class="small-input" rows="3" placeholder="Leave empty to send only what you write below (and the character's line)."></textarea>
+          <label class="label">Negative prompt</label>
+          <textarea id="negativeInput" class="small-input" rows="2" placeholder="Optional. Leave empty for no negative prompt."></textarea>
+          <label class="label">Scene / setting</label>
+          <textarea id="sceneInput" class="small-input" rows="2" placeholder="A rain-soaked relay station on a dead moon…"></textarea>
+        </div>
+
+        <div class="modal-side">
+          <div class="side-card">
+            <div class="side-card-head">
+              <h3>Hardware</h3>
+              <span class="pill" id="detectedGpu">detecting…</span>
+            </div>
+            <label class="label">GPU profile</label>
+            <select id="hwProfile"></select>
+            <div class="tiny muted" id="hwNote"></div>
+            <label class="label">VRAM override <span class="muted" id="vramValue">auto</span></label>
+            <input type="range" id="vramRange" min="2" max="24" step="1" value="6" />
+            <div class="range-labels"><span>2 GB</span><span>24 GB</span></div>
+            <div class="two-col">
+              <div>
+                <label class="label">Quality</label>
+                <select id="qualitySelect">
+                  <option value="low">Low · fast</option>
+                  <option value="balanced" selected>Balanced</option>
+                  <option value="high">High · slower</option>
+                </select>
+              </div>
+              <div>
+                <label class="label">Aspect</label>
+                <select id="aspectSelect">
+                  <option>16:9</option><option>4:3</option><option>1:1</option><option>9:16</option>
+                </select>
+              </div>
+            </div>
+            <div class="two-col">
+              <div>
+                <label class="label">Target length</label>
+                <select id="targetSelect">
+                  <option value="23">23 s</option>
+                  <option value="26" selected>26 s</option>
+                  <option value="30">30 s</option>
+                </select>
+              </div>
+              <div>
+                <label class="label">Seed</label>
+                <input id="seedInput" class="text-input" type="number" value="42" />
+              </div>
+            </div>
+            <details class="advanced">
+              <summary>Advanced overrides</summary>
+              <div class="two-col">
+                <div>
+                  <label class="label">Width</label>
+                  <input id="customWidth" class="text-input" type="number" min="64" step="8" placeholder="auto" />
+                </div>
+                <div>
+                  <label class="label">Height</label>
+                  <input id="customHeight" class="text-input" type="number" min="64" step="8" placeholder="auto" />
+                </div>
+              </div>
+              <div class="two-col">
+                <div>
+                  <label class="label">FPS</label>
+                  <input id="customFps" class="text-input" type="number" min="8" max="30" placeholder="auto" />
+                </div>
+                <div>
+                  <label class="label">Segment seconds</label>
+                  <input id="customSegment" class="text-input" type="number" min="2" step="0.5" placeholder="auto" />
+                </div>
+              </div>
+              <div class="tiny muted">Blank = scale from the profile. Your values win; frames are rounded to multiples of 8 and fitted to the aspect you picked.</div>
+            </details>
+            <div class="tiny effective" id="effectiveRender"></div>
+          </div>
+
+          <div class="side-card">
+            <div class="side-card-head"><h3>Models</h3><span class="tiny muted">switch anytime</span></div>
+            <label class="label">Video</label>
+            <select id="modalVideoModel"></select>
+            <label class="label">Voice</label>
+            <select id="modalTtsModel"></select>
+            <label class="label">Lip-sync</label>
+            <select id="modalLipsyncModel"></select>
+            <div class="toggle-row">
+              <div><div class="label">Pause after voice</div><div class="tiny muted">Edit lines & voices first</div></div>
+              <button class="switch on" id="modalReviewVoice"><span></span></button>
+            </div>
+            <div class="toggle-row">
+              <div><div class="label">Pause after each clip</div><div class="tiny muted">Regenerate or approve</div></div>
+              <button class="switch on" id="modalReviewSegments"><span></span></button>
+            </div>
+          </div>
+
+          <div class="side-card estimate-card">
+            <div class="side-card-head"><h3>Estimate</h3><span class="pill" id="estimatePill">—</span></div>
+            <div class="estimate-grid" id="estimateGrid"></div>
+            <div class="tiny warn hidden" id="estimateWarn"></div>
+          </div>
+
+          <button class="btn primary wide big" id="createRunBtn">Create & run →</button>
+          <button class="btn ghost wide" id="createDraftBtn">Save as draft</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings modal -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div><div class="eyebrow">CONFIGURATION</div><h2>Local settings</h2></div>
+        <button class="icon-btn" data-close="settingsModal">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="subhead"><h3>Hardware scaling</h3><button class="link" id="detectGpuBtn">Detect GPU</button></div>
+        <div class="two-col">
+          <div>
+            <label class="label">Profile</label>
+            <select id="settingsHwProfile"></select>
+          </div>
+          <div>
+            <label class="label">Quality</label>
+            <select id="settingsQuality"><option value="low">Low</option><option value="balanced">Balanced</option><option value="high">High</option></select>
+          </div>
+        </div>
+        <label class="label">VRAM override</label>
+        <input type="range" id="settingsVram" min="2" max="24" step="1" value="6" />
+        <div class="tiny muted" id="settingsEffective"></div>
+
+        <div class="subhead"><h3>Model paths</h3><span class="tiny muted">all optional</span></div>
+        <label class="label">ComfyUI URL</label>
+        <input class="text-input" id="setComfyUrl" placeholder="http://127.0.0.1:8188" />
+        <label class="label">ComfyUI API workflow</label>
+        <input class="text-input" id="setComfyWorkflow" placeholder="workflows/ltx_i2v_api.template.json" />
+        <label class="label">Custom video command</label>
+        <input class="text-input" id="setVideoCommand" placeholder="python mygen.py --image {image} --prompt {prompt} --out {out}" />
+        <div class="two-col">
+          <div><label class="label">Piper binary</label><input class="text-input" id="setPiperBin" placeholder="C:\piper\piper.exe" /></div>
+          <div><label class="label">Piper voice model</label><input class="text-input" id="setPiperModel" placeholder="C:\piper\en_US.onnx" /></div>
+        </div>
+        <div class="two-col">
+          <div><label class="label">Wav2Lip folder</label><input class="text-input" id="setWav2lipDir" placeholder="C:\Wav2Lip" /></div>
+          <div><label class="label">Wav2Lip checkpoint</label><input class="text-input" id="setWav2lipCkpt" placeholder="C:\Wav2Lip\checkpoints\wav2lip_gan.pth" /></div>
+        </div>
+        <label class="label">Custom lip-sync command</label>
+        <input class="text-input" id="setLipsyncCommand" placeholder="python lipsync.py --video {video} --audio {audio} --out {out}" />
+        <div class="modal-foot">
+          <button class="btn ghost" data-close="settingsModal">Cancel</button>
+          <button class="btn primary" id="saveSettingsBtn">Save settings</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

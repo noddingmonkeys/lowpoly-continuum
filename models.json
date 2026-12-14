@@ -1,0 +1,166 @@
+{
+  "video": [
+    {
+      "id": "comfyui",
+      "label": "ComfyUI · LTX / Wan I2V",
+      "kind": "video",
+      "backend": "local",
+      "description": "Real local AI video through a running ComfyUI instance. Uses the tokenized API workflow in config.",
+      "vram_mb": 6144,
+      "speed": "slow",
+      "quality": "high",
+      "quota": null,
+      "auto_order": 10,
+      "install": "Install ComfyUI, load an I2V model (see docs/MODELS.md), start it with --lowvram, then refresh this page."
+    },
+    {
+      "id": "command",
+      "label": "Custom video command",
+      "kind": "video",
+      "backend": "local",
+      "description": "Bring your own local generator via a command template. Placeholders: {image} {prompt} {negative} {out} {seconds} {frames} {width} {height} {fps} {seed}.",
+      "vram_mb": 0,
+      "speed": "custom",
+      "quality": "custom",
+      "quota": null,
+      "auto_order": 20,
+      "install": "Set models.video_command in config.json."
+    },
+    {
+      "id": "procedural",
+      "label": "Procedural demo (placeholder)",
+      "kind": "video",
+      "backend": "local",
+      "description": "Instant stylized placeholder renderer. Useful to test the full workflow, timing, TTS and stitching without downloading a model. Not AI-generated.",
+      "vram_mb": 0,
+      "speed": "instant",
+      "quality": "placeholder",
+      "quota": null,
+      "auto_order": 90,
+      "install": "Bundled. Requires ffmpeg (installed by requirements.txt)."
+    }
+  ],
+  "tts": [
+    {
+      "id": "kokoro",
+      "label": "Kokoro-82M · local neural accents",
+      "kind": "tts",
+      "backend": "local",
+      "description": "High-quality offline neural voices on CPU. American, British, Spanish, French, Italian, Portuguese and Japanese voices.",
+      "vram_mb": 0,
+      "speed": "fast",
+      "quality": "high",
+      "quota": null,
+      "auto_order": 5,
+      "download": { "type": "kokoro", "size_mb": 340 },
+      "install": "Download this model (about 340 MB). Runs on CPU; no PyTorch or GPU required."
+    },
+    {
+      "id": "windows-sapi",
+      "label": "Windows SAPI · offline voices",
+      "kind": "tts",
+      "backend": "local",
+      "description": "Uses the free voices built into Windows. Fast, CPU-only, no downloads.",
+      "vram_mb": 0,
+      "speed": "fast",
+      "quality": "good",
+      "quota": null,
+      "auto_order": 10,
+      "install": "Built into Windows. Add more voices in Windows Settings → Time & language → Speech."
+    },
+    {
+      "id": "edge-tts",
+      "label": "Edge neural · online accents",
+      "kind": "tts",
+      "backend": "cloud",
+      "description": "Microsoft neural voices with many English accents (British, Irish, Australian, Indian, South African, and more). Free, but needs internet.",
+      "vram_mb": 0,
+      "speed": "fast",
+      "quality": "high",
+      "quota": null,
+      "auto_order": 15,
+      "install": "pip install edge-tts (already installed here). Requires an internet connection."
+    },
+    {
+      "id": "piper",
+      "label": "Piper · local neural TTS",
+      "kind": "tts",
+      "backend": "local",
+      "description": "Higher-quality offline neural voices via the piper-tts package. British Alba voice included.",
+      "vram_mb": 0,
+      "speed": "fast",
+      "quality": "high",
+      "quota": null,
+      "auto_order": 20,
+      "download": { "type": "piper", "size_mb": 90 },
+      "install": "Download this model (about 90 MB). Installs the CPU runtime and a British voice."
+    },
+    {
+      "id": "command",
+      "label": "Custom TTS command",
+      "kind": "tts",
+      "backend": "local",
+      "description": "Plug in any local TTS (XTTS, F5-TTS, StyleTTS2, Kokoro-FastAPI CLI…). Placeholders: {text_file} {out} {voice} {rate} {pitch}.",
+      "vram_mb": 0,
+      "speed": "custom",
+      "quality": "custom",
+      "quota": null,
+      "auto_order": 50,
+      "install": "Set models.tts_command in config.json, e.g. 'mytts --text {text_file} --out {out}'."
+    }
+  ],
+  "lipsync": [
+    {
+      "id": "wav2lip",
+      "label": "Wav2Lip · local lip-sync",
+      "kind": "lipsync",
+      "backend": "local",
+      "description": "Lightweight local lip-sync. Works on 4 GB cards. Point config at a Wav2Lip checkout and checkpoint.",
+      "vram_mb": 2048,
+      "speed": "slow",
+      "quality": "good",
+      "quota": null,
+      "auto_order": 10,
+      "install": "Clone Wav2Lip, download wav2lip_gan.pth, set wav2lip_dir + wav2lip_checkpoint in config.json."
+    },
+    {
+      "id": "command",
+      "label": "Custom lip-sync command",
+      "kind": "lipsync",
+      "backend": "local",
+      "description": "Bring your own lip-sync tool. Placeholders: {video} {audio} {out}.",
+      "vram_mb": 0,
+      "speed": "custom",
+      "quality": "custom",
+      "quota": null,
+      "auto_order": 20,
+      "install": "Set models.lipsync_command in config.json."
+    },
+    {
+      "id": "procedural",
+      "label": "Procedural mouth sync (demo)",
+      "kind": "lipsync",
+      "backend": "local",
+      "description": "Re-renders the demo character with audio-driven mouth shapes. Only for the procedural demo.",
+      "vram_mb": 0,
+      "speed": "instant",
+      "quality": "placeholder",
+      "quota": null,
+      "auto_order": 80,
+      "install": "Bundled with the procedural demo."
+    },
+    {
+      "id": "mux",
+      "label": "Audio mux only · no mouth motion",
+      "kind": "lipsync",
+      "backend": "local",
+      "description": "Adds the voice track without changing the mouth. Use only as a fallback.",
+      "vram_mb": 0,
+      "speed": "instant",
+      "quality": "none",
+      "quota": null,
+      "auto_order": 99,
+      "install": "Bundled."
+    }
+  ]
+}

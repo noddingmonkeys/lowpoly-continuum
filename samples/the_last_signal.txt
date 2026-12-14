@@ -1,0 +1,11 @@
+# title: The Last Signal
+# style: A rain-soaked relay station on a dead moon, fat cables in the mud, a broken antenna against a violet sky.
+# character MARA: rate=1; pitch=2
+# character ORIN: rate=-1; pitch=-2
+
+MARA: The relay is still warm. Someone was here.
+ORIN: Then we should leave before they come back.
+MARA: No. Listen. It's speaking in my mother's voice.
+ORIN: That isn't her. That's the thing wearing her signal.
+MARA: I know. I still need to hear the rest.
+ORIN: If you answer it, we both stay on this moon.
