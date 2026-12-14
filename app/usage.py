@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import threading
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -18,8 +19,14 @@ EMPTY_USAGE: dict[str, Any] = {
     "gpu_seconds": 0.0,
     "runs": 0,
     "by_model": {},
+    "by_endpoint": {},
     "updated_at": None,
 }
+
+
+def _week_start() -> str:
+    today = datetime.now(timezone.utc).date()
+    return (today - timedelta(days=today.weekday())).isoformat()
 
 
 def new_usage() -> dict[str, Any]:
@@ -69,7 +76,13 @@ class UsageTracker:
         self._data = read_json(path, None) or {}
         base = new_usage()
         base.update(self._data if isinstance(self._data, dict) else {})
+        if not isinstance(base.get("by_endpoint"), dict):
+            base["by_endpoint"] = {}
         self._data = base
+
+    @staticmethod
+    def week_start() -> str:
+        return _week_start()
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -129,6 +142,71 @@ class UsageTracker:
             },
             model_key,
         )
+
+    def add_endpoint(
+        self,
+        endpoint_id: str,
+        wall_seconds: float,
+        video_seconds: float = 0.0,
+        requests: int = 1,
+        error: str = "",
+    ) -> None:
+        """Track remote-GPU wall time, with a Monday-UTC weekly bucket.
+
+        Free tiers meter whole notebook sessions; this counter only sees time
+        spent inside a render attempt, so treat it as a lower bound.
+        """
+        endpoint_id = str(endpoint_id or "").strip()
+        if not endpoint_id:
+            return
+        wall = max(0.0, float(wall_seconds))
+        video = max(0.0, float(video_seconds))
+        with self._lock:
+            bucket = self._data.setdefault("by_endpoint", {}).setdefault(endpoint_id, {})
+            week = _week_start()
+            if bucket.get("week_start") != week:
+                bucket["week_start"] = week
+                bucket["week_seconds"] = 0.0
+                bucket["week_requests"] = 0
+                bucket["week_video_seconds"] = 0.0
+            bucket["seconds"] = round(float(bucket.get("seconds", 0)) + wall, 4)
+            bucket["week_seconds"] = round(float(bucket.get("week_seconds", 0)) + wall, 4)
+            bucket["video_seconds"] = round(float(bucket.get("video_seconds", 0)) + video, 4)
+            bucket["week_video_seconds"] = round(float(bucket.get("week_video_seconds", 0)) + video, 4)
+            bucket["requests"] = int(bucket.get("requests", 0)) + max(0, int(requests))
+            bucket["week_requests"] = int(bucket.get("week_requests", 0)) + max(0, int(requests))
+            bucket["errors"] = int(bucket.get("errors", 0)) + (1 if error else 0)
+            bucket["last_used"] = utc_now()
+            if error:
+                bucket["last_error"] = str(error)[:500]
+            self._data["updated_at"] = utc_now()
+            write_json(self.path, self._data)
+
+    def endpoint_summary(self, endpoint_id: str) -> dict[str, Any]:
+        with self._lock:
+            bucket = (self._data.get("by_endpoint") or {}).get(endpoint_id) or {}
+            if not bucket:
+                return {}
+            week = _week_start()
+            if bucket.get("week_start") != week:
+                return {
+                    **copy.deepcopy(bucket),
+                    "week_start": week,
+                    "week_seconds": 0.0,
+                    "week_requests": 0,
+                    "week_video_seconds": 0.0,
+                    "week_hours": 0.0,
+                    "total_hours": round(float(bucket.get("seconds", 0)) / 3600.0, 3),
+                }
+            out = copy.deepcopy(bucket)
+            out["week_hours"] = round(float(out.get("week_seconds", 0)) / 3600.0, 3)
+            out["total_hours"] = round(float(out.get("seconds", 0)) / 3600.0, 3)
+            return out
+
+    def endpoint_summaries(self) -> dict[str, dict[str, Any]]:
+        with self._lock:
+            ids = list((self._data.get("by_endpoint") or {}).keys())
+        return {endpoint_id: self.endpoint_summary(endpoint_id) for endpoint_id in ids}
 
     def add_run(self, project_usage: dict[str, Any]) -> None:
         self._record(project_usage, {"runs": 1}, None)

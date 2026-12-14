@@ -7,6 +7,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from . import endpoints as endpoint_pool
 from . import media
 from .config import Settings
 from .usage import UsageTracker
@@ -67,19 +68,30 @@ class ModelRegistry:
                     available = media.has_ffmpeg()
                     detail = "Bundled renderer ready." if available else "Install requirements (ffmpeg)."
                 elif mid == "comfyui":
-                    workflow = (self.settings.models.get("comfyui_workflow") or "").strip()
-                    wf_path = Path(workflow) if workflow else None
-                    if wf_path and not wf_path.is_absolute():
-                        wf_path = self.settings.root / wf_path
-                    url = self.settings.models.get("comfyui_url") or "http://127.0.0.1:8188"
-                    online = self._reachable(url)
-                    if online and wf_path and wf_path.is_file():
+                    rows = [row for row in endpoint_pool.normalized(self.settings) if row["enabled"]]
+                    checks = endpoint_pool.online_map([row["url"] for row in rows], timeout=0.9)
+                    ready = []
+                    online = []
+                    for row in rows:
+                        if not checks.get(row["url"]):
+                            continue
+                        online.append(row)
+                        wf = endpoint_pool.workflow_path(self.settings, row)
+                        if wf and wf.is_file():
+                            ready.append(row)
+                    if ready:
                         available = True
-                        detail = f"ComfyUI online at {url}."
-                    elif not wf_path or not wf_path.is_file():
-                        detail = f"Workflow template not found: {wf_path or '(not set)'}"
+                        active = endpoint_pool.active_id(self.settings)
+                        chosen = next((row for row in ready if row["id"] == active), ready[0])
+                        detail = (
+                            f"{len(ready)} GPU endpoint(s) online · using {chosen['label']}."
+                        )
+                    elif online:
+                        detail = "GPU tunnel online, but the ComfyUI workflow template is missing."
+                    elif rows:
+                        detail = "No remote GPU online. Add a Colab/Kaggle tunnel in Settings → Remote GPUs."
                     else:
-                        detail = f"ComfyUI offline. Start it at {url} (use --lowvram)."
+                        detail = "No GPU endpoints configured."
                 elif mid == "command":
                     available = bool(self.settings.models.get("video_command"))
                     detail = "Custom command configured." if available else "Set models.video_command in config.json."

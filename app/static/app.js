@@ -40,6 +40,7 @@ const S = {
   cast: {},
   hardware: {},
   settings: {},
+  endpoints: { active: "auto", endpoints: [] },
   logsAutoScroll: true,
 };
 
@@ -82,17 +83,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
 async function boot() {
   try {
-    const [cfg, models, voices, projects, usage] = await Promise.all([
+    const [cfg, models, voices, projects, usage, endpointState] = await Promise.all([
       api("/api/config"),
       api("/api/models"),
       api("/api/voices"),
       api("/api/projects"),
       api("/api/usage"),
+      api("/api/endpoints"),
     ]);
     S.config = cfg;
     S.models = models.models;
     S.voices = voices.voices || [];
     S.projects = projects.projects || [];
+    S.endpoints = endpointState;
     S.hardware = { ...(cfg.hardware || {}) };
     if (S.hardware.profile === "auto" && !S.hardware.vram_gb && cfg.detected_gpu?.vram_gb) {
       S.hardware.vram_gb = cfg.detected_gpu.vram_gb;
@@ -117,6 +120,7 @@ function bindStatic() {
   $("#emptyNewBtn").onclick = () => openProjectModal("new");
   $("#refreshBtn").onclick = () => refreshAll();
   $("#settingsBtn").onclick = () => openSettings();
+  $("#addEndpointBtn").onclick = () => addEndpoint();
   $("#consoleBtn").onclick = () => toggleConsole();
   $("#closeConsole").onclick = () => toggleConsole(false);
   $("#runBtn").onclick = () => runProject();
@@ -996,6 +1000,8 @@ function renderUsageMini(usage) {
 function renderUsageConsole(usage, project) {
   const u = usage || project?.usage || {};
   const models = Object.entries(u.by_model || {});
+  const endpoints = Object.entries(u.by_endpoint || {});
+  const endpointLabel = (id) => (S.endpoints?.endpoints || []).find((ep) => ep.id === id)?.label || id;
   $("#consoleUsage").innerHTML = `
     <div class="usage-block">
       <h4>Session counter</h4>
@@ -1009,7 +1015,9 @@ function renderUsageConsole(usage, project) {
     </div>
     <div class="usage-block"><h4>By model</h4>${models.length ? models.map(([key, v]) => `
       <div class="usage-row"><span>${esc(key)}</span><b>${v.requests || 0} req · ${fmt((v.compute_units || 0), 0)} u</b></div>`).join("") : `<div class="tiny muted">No usage yet.</div>`}</div>
-    <div class="tiny muted">Local models don't bill tokens. This counter mirrors an LLM usage view: token-equivalents for text, real compute units for audio/video. Add a quota to a model in models.json to enable fallback when it runs out.</div>`;
+    ${endpoints.length ? `<div class="usage-block"><h4>Remote GPU hours</h4>${endpoints.map(([id, v]) => `
+      <div class="usage-row"><span>${esc(endpointLabel(id))}</span><b>${fmt((v.week_seconds || 0) / 3600, 2)}h this week · ${fmt((v.seconds || 0) / 3600, 2)}h total</b></div>`).join("")}</div>` : ""}
+    <div class="tiny muted">Local models don't bill tokens. This counter mirrors an LLM usage view: token-equivalents for text, real compute units for audio/video. GPU hours track render time only; free tiers also count model loading and idle session time.</div>`;
 }
 async function pollDownloads() {
   clearTimeout(S.dlTimer);
@@ -1041,7 +1049,7 @@ async function pollDownloads() {
 function renderModelsConsole(models) {
   const data = models?.video ? models : (models || S.models);
   const kinds = [["video", "Video"], ["tts", "Voice"], ["lipsync", "Lip-sync"]];
-  const html = `<div class="console-actions"><button class="btn small-btn" id="refreshModelsBtn">Refresh availability</button></div>` +
+  const html = endpointChipsHtml() + `<div class="console-actions"><button class="btn small-btn" id="refreshModelsBtn">Refresh availability</button></div>` +
     kinds.map(([kind, label]) => `<div class="tiny muted" style="margin:10px 0 5px;text-transform:uppercase;letter-spacing:1px">${label}</div>` +
       (data[kind] || []).map((m) => {
         const q = m.quota_state;
@@ -1080,6 +1088,11 @@ function renderModelsConsole(models) {
       }
     };
   });
+  $$(".gpu-chip", root).forEach((btn) => {
+    btn.onclick = () => activateEndpoint(btn.dataset.gpu);
+  });
+  const gpuRefresh = $("#consoleRefreshGpus", root);
+  if (gpuRefresh) gpuRefresh.onclick = () => refreshEndpoints(true);
   if (Object.values(S.downloads).some((d) => d.state === "working")) pollDownloads();
   $("#refreshModelsBtn").onclick = async () => {
     try {
@@ -1191,9 +1204,13 @@ function openSettings() {
   $("#settingsVram").value = clamp(Number(hw.vram_gb || S.config?.detected_gpu?.vram_gb || 6), 2, 24);
   $("#settingsQuality").value = hw.quality || "balanced";
   const ms = S.config?.models_settings || {};
-  $("#setComfyUrl").value = ms.comfyui_url || "";
   $("#setComfyWorkflow").value = ms.comfyui_workflow || "";
   $("#setVideoCommand").value = ms.video_command || "";
+  $("#endpointLabel").value = "";
+  $("#endpointUrl").value = "";
+  $("#endpointHours").value = "";
+  renderSettingsEndpoints();
+  refreshEndpoints();
   $("#setPiperBin").value = ms.piper_bin || "";
   $("#setPiperModel").value = ms.piper_model || "";
   $("#setWav2lipDir").value = ms.wav2lip_dir || "";
@@ -1212,7 +1229,6 @@ async function saveSettings() {
     };
     await api("/api/settings/hardware", { method: "POST", body: hw });
     const models = {
-      comfyui_url: $("#setComfyUrl").value,
       comfyui_workflow: $("#setComfyWorkflow").value,
       video_command: $("#setVideoCommand").value,
       piper_bin: $("#setPiperBin").value,
@@ -1242,6 +1258,147 @@ async function detectGpu() {
     }
     updateSettingsEffective();
     toast(`Detected: ${detected.name}${detected.vram_gb ? " · " + detected.vram_gb + " GB" : ""}`, "ok");
+  } catch (err) { toast(err.message, "error"); }
+}
+
+/* ------------------------------------------------------------------ remote GPU pool */
+function endpointChipsHtml() {
+  const list = S.endpoints?.endpoints || [];
+  if (!list.length) return "";
+  const auto = S.endpoints.active === "auto";
+  return `<div class="endpoint-strip">
+    <span class="ep-strip-label">GPU</span>
+    <button class="gpu-chip ${auto ? "active" : ""}" data-gpu="auto" title="Prefer the GPU with the most weekly budget left">Auto</button>
+    ${list.map((ep) => `<button class="gpu-chip ${ep.active ? "active" : ""}" data-gpu="${esc(ep.id)}" title="${esc(ep.detail || "")}"><span class="gpu-dot ${ep.online ? "on" : ""}"></span>${esc(ep.label)}</button>`).join("")}
+    <button class="link" id="consoleRefreshGpus" title="Test GPU endpoints">↻</button>
+  </div>`;
+}
+
+function applyEndpointState(data) {
+  if (!data) return;
+  S.endpoints = data;
+  if (S.config) {
+    S.config.comfyui_endpoints = data.endpoints || [];
+    S.config.comfyui_active = data.active;
+  }
+  renderSettingsEndpoints();
+  renderModelsConsole(S.models);
+  renderUsageConsole(globalUsageCache, S.project);
+}
+
+async function refreshEndpoints(notify = false) {
+  const root = $("#endpointList");
+  if (root && !(S.endpoints?.endpoints || []).length) {
+    root.innerHTML = `<div class="tiny muted">Checking GPU endpoints…</div>`;
+  }
+  try {
+    const data = await api("/api/endpoints");
+    applyEndpointState(data);
+    if (notify) toast(`${data.online || 0} GPU endpoint(s) online.`, "ok");
+    return data;
+  } catch (err) {
+    if (notify) toast(err.message, "error");
+  }
+}
+
+function renderSettingsEndpoints() {
+  const root = $("#endpointList");
+  if (!root) return;
+  const data = S.endpoints || {};
+  const list = data.endpoints || [];
+  if (!list.length) {
+    root.innerHTML = `<div class="tiny muted">No GPU endpoints yet. Add a Colab or Kaggle tunnel below.</div>`;
+    return;
+  }
+  const auto = data.active === "auto";
+  root.innerHTML = `<div class="endpoint-auto">
+      <button class="btn small-btn ${auto ? "primary" : "ghost"}" id="autoEndpointBtn">Auto pick</button>
+      <span class="tiny muted">prefer the endpoint with the most weekly budget left</span>
+    </div>` +
+    list.map((ep) => {
+      const limit = Number(ep.weekly_hours || 0);
+      const used = Number(ep.used_hours || 0);
+      const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
+      const active = data.active === ep.id;
+      const autoPick = auto && data.preferred === ep.id;
+      const status = ep.online ? "online" : "offline";
+      return `<div class="endpoint-row ${active ? "active" : ""}">
+        <div class="ep-main">
+          <div class="ep-title"><span class="gpu-dot ${ep.online ? "on" : ""}"></span>${esc(ep.label)}
+            <span class="pill ${ep.online ? "good" : "bad"}">${status}</span>
+            ${active ? `<span class="pill blue">active</span>` : ""}
+            ${autoPick ? `<span class="pill warn">auto pick</span>` : ""}
+          </div>
+          <div class="ep-url">${esc(ep.url)}</div>
+          <div class="ep-detail">${esc(ep.detail || "")}</div>
+          <div class="ep-meter"><span style="width:${pct}%"></span></div>
+          <div class="ep-detail">${limit > 0 ? `${fmt(used, 1)} / ${fmt(limit, 0)} h this week` : `${fmt(used, 1)} h tracked`}${ep.usage?.errors ? ` · ${ep.usage.errors} error(s)` : ""}</div>
+        </div>
+        <div class="ep-actions">
+          ${active ? "" : `<button class="btn small-btn ep-activate" data-id="${esc(ep.id)}">Use</button>`}
+          <button class="btn small-btn ep-test" data-id="${esc(ep.id)}">Test</button>
+          <button class="btn small-btn ep-delete" data-id="${esc(ep.id)}">Remove</button>
+        </div>
+      </div>`;
+    }).join("");
+  const autoBtn = $("#autoEndpointBtn", root);
+  if (autoBtn) autoBtn.onclick = () => activateEndpoint("auto");
+  $$(".ep-activate", root).forEach((btn) => { btn.onclick = () => activateEndpoint(btn.dataset.id); });
+  $$(".ep-test", root).forEach((btn) => { btn.onclick = () => testEndpoint(btn.dataset.id); });
+  $$(".ep-delete", root).forEach((btn) => { btn.onclick = () => deleteEndpoint(btn.dataset.id); });
+}
+
+async function addEndpoint() {
+  const url = $("#endpointUrl").value.trim();
+  if (!url) { toast("Paste the GPU tunnel URL first.", "error"); return; }
+  const btn = $("#addEndpointBtn");
+  btn.disabled = true;
+  btn.textContent = "Adding…";
+  try {
+    const data = await api("/api/endpoints", {
+      method: "POST",
+      body: {
+        label: $("#endpointLabel").value.trim(),
+        url,
+        weekly_hours: Number($("#endpointHours").value || 0),
+      },
+    });
+    applyEndpointState(data);
+    $("#endpointLabel").value = "";
+    $("#endpointUrl").value = "";
+    $("#endpointHours").value = "";
+    toast("GPU endpoint added.", "ok");
+  } catch (err) {
+    toast(err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Add GPU";
+  }
+}
+
+async function activateEndpoint(id) {
+  try {
+    const data = await api(`/api/endpoints/${encodeURIComponent(id)}/activate`, { method: "POST" });
+    applyEndpointState(data);
+    toast(id === "auto" ? "Auto GPU selection enabled." : "Active GPU switched.", "ok");
+  } catch (err) { toast(err.message, "error"); }
+}
+
+async function testEndpoint(id) {
+  try {
+    const data = await api(`/api/endpoints/${encodeURIComponent(id)}/test`, { method: "POST" });
+    applyEndpointState(data);
+    const row = (data.endpoints || []).find((ep) => ep.id === id);
+    toast(row?.online ? `${row.label} is online.` : `${row?.label || "GPU"} is offline. ${row?.detail || ""}`, row?.online ? "ok" : "error");
+  } catch (err) { toast(err.message, "error"); }
+}
+
+async function deleteEndpoint(id) {
+  if (!window.confirm("Remove this GPU endpoint?")) return;
+  try {
+    const data = await api(`/api/endpoints/${encodeURIComponent(id)}`, { method: "DELETE" });
+    applyEndpointState(data);
+    toast("GPU endpoint removed.", "ok");
   } catch (err) { toast(err.message, "error"); }
 }
 

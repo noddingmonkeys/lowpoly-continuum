@@ -320,10 +320,18 @@
         <input type="range" id="settingsVram" min="2" max="24" step="1" value="6" />
         <div class="tiny muted" id="settingsEffective"></div>
 
+        <div class="subhead"><h3>Remote GPUs</h3><span class="tiny muted">switch anytime · auto-failover</span></div>
+        <div class="endpoint-list" id="endpointList"><div class="tiny muted">Checking…</div></div>
+        <div class="endpoint-add">
+          <input class="text-input" id="endpointLabel" placeholder="Label · Kaggle T4" />
+          <input class="text-input" id="endpointUrl" placeholder="https://something.trycloudflare.com" />
+          <input class="text-input" id="endpointHours" type="number" min="0" step="1" placeholder="Weekly h (30)" />
+          <button class="btn small-btn" id="addEndpointBtn">Add GPU</button>
+        </div>
+        <div class="tiny muted" style="margin-bottom:6px">Active GPU is tried first. If a tunnel dies or its weekly budget runs out, the renderer fails over to the next one. Hours shown here only count render time, not notebook startup or idle time.</div>
+
         <div class="subhead"><h3>Model paths</h3><span class="tiny muted">all optional</span></div>
-        <label class="label">ComfyUI URL</label>
-        <input class="text-input" id="setComfyUrl" placeholder="http://127.0.0.1:8188" />
-        <label class="label">ComfyUI API workflow</label>
+        <label class="label">Default ComfyUI API workflow</label>
         <input class="text-input" id="setComfyWorkflow" placeholder="workflows/ltx_i2v_api.template.json" />
         <label class="label">Custom video command</label>
         <input class="text-input" id="setVideoCommand" placeholder="python mygen.py --image {image} --prompt {prompt} --out {out}" />

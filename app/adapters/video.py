@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import subprocess
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from .. import demo
+from .. import demo, endpoints
 from ..util import NO_WINDOW
 from . import comfyui
 
@@ -38,27 +39,58 @@ def generate(model: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
         info["model"] = model["label"]
         return info
     if model_id == "comfyui":
+        settings = ctx["settings"]
         fps = int(ctx["fps"])
         frames = _frames_for(float(ctx["seconds"]), fps)
-        info = comfyui.generate(
-            base_url=ctx["settings"].models.get("comfyui_url") or "http://127.0.0.1:8188",
-            workflow_path=ctx["workflow_path"],
-            reference_image=ctx["reference"],
-            prompt=ctx["prompt"],
-            negative=ctx.get("negative") or "",
-            width=int(ctx["width"]),
-            height=int(ctx["height"]),
-            frames=frames,
-            fps=fps,
-            seconds=float(ctx["seconds"]),
-            seed=int(ctx["seed"]),
-            timeout=float(ctx["settings"].models.get("comfyui_timeout") or 1800),
-        )
-        meta = comfyui.download_output(info["history"], info["base_url"], out, fps)
-        meta["model"] = model["label"]
-        meta["frames"] = frames
-        meta["prompt_id"] = info["prompt_id"]
-        return meta
+        pool = endpoints.candidates(settings, usage=ctx.get("endpoint_usage"))
+        if not pool:
+            raise RuntimeError(
+                "No remote GPU is available. Add a tunnel in Settings → Remote GPUs, "
+                "or raise the weekly hour limit."
+            )
+        record: Callable[..., None] | None = ctx.get("record_endpoint")
+        errors: list[str] = []
+        for endpoint in pool:
+            workflow = endpoints.workflow_path(settings, endpoint)
+            if not workflow or not Path(workflow).is_file():
+                errors.append(f"{endpoint['label']}: workflow template not found ({workflow})")
+                continue
+            started = time.monotonic()
+            try:
+                info = comfyui.generate(
+                    base_url=endpoint["url"],
+                    workflow_path=workflow,
+                    reference_image=ctx["reference"],
+                    prompt=ctx["prompt"],
+                    negative=ctx.get("negative") or "",
+                    width=int(ctx["width"]),
+                    height=int(ctx["height"]),
+                    frames=frames,
+                    fps=fps,
+                    seconds=float(ctx["seconds"]),
+                    seed=int(ctx["seed"]),
+                    timeout=float(settings.models.get("comfyui_timeout") or 1800),
+                )
+                meta = comfyui.download_output(info["history"], info["base_url"], out, fps)
+                elapsed = time.monotonic() - started
+                if record:
+                    record(endpoint["id"], elapsed, float(ctx["seconds"]), "")
+                meta["model"] = model["label"]
+                meta["frames"] = frames
+                meta["prompt_id"] = info["prompt_id"]
+                meta["endpoint_id"] = endpoint["id"]
+                meta["endpoint_label"] = endpoint["label"]
+                meta["endpoint_url"] = endpoint["url"]
+                meta["workflow_path"] = str(workflow)
+                meta["failover_warnings"] = errors
+                return meta
+            except Exception as exc:  # noqa: BLE001 - try the next GPU
+                elapsed = time.monotonic() - started
+                message = str(exc).strip().replace("\n", " ")[:400]
+                if record:
+                    record(endpoint["id"], elapsed, float(ctx["seconds"]), message)
+                errors.append(f"{endpoint['label']}: {message}")
+        raise RuntimeError("All remote GPUs failed. " + " | ".join(errors[-6:]))
     if model_id == "command":
         template = ctx["settings"].models.get("video_command") or ""
         if not template:

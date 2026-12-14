@@ -20,6 +20,17 @@ class UsageTests(unittest.TestCase):
             self.assertEqual(project["runs"], 1)
             self.assertIn("video:test", project["by_model"])
 
+    def test_endpoint_hours(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tracker = UsageTracker(Path(tmp) / "usage.json")
+            tracker.add_endpoint("gpu-a", 90.0, video_seconds=4.0)
+            tracker.add_endpoint("gpu-a", 30.0, video_seconds=2.0, error="timeout")
+            summary = tracker.endpoint_summary("gpu-a")
+            self.assertAlmostEqual(summary["week_hours"], 120.0 / 3600.0, places=3)
+            self.assertEqual(summary["requests"], 2)
+            self.assertEqual(summary["errors"], 1)
+            self.assertIn("gpu-a", tracker.snapshot()["by_endpoint"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -637,7 +637,7 @@ class PipelineRunner:
             seed = int(seg.get("seed") or 42) + attempt * 7919
             timer = Timer()
             self.log(f"Generating segment {idx + 1} with {video_model['label']} (seed {seed}).", "info", idx)
-            video_adapter.generate(
+            video_info = video_adapter.generate(
                 video_model,
                 {
                     "out": base,
@@ -655,9 +655,17 @@ class PipelineRunner:
                     "scene_seed": int(self.project["config"].get("seed") or 42),
                     "settings": self.settings,
                     "workflow_path": str(self.settings.root / (self.settings.models.get("comfyui_workflow") or "")),
+                    "endpoint_usage": self.usage.endpoint_summaries(),
+                    "record_endpoint": lambda eid, secs, video_secs, error="": self.usage.add_endpoint(
+                        eid, secs, video_seconds=video_secs, error=error
+                    ),
                 },
             )
             wall = timer.elapsed
+            if video_info.get("endpoint_label"):
+                self.log(f"Segment {idx + 1} rendered on {video_info['endpoint_label']}.", "info", idx)
+            for warning in video_info.get("failover_warnings") or []:
+                self.log(f"GPU failover: {warning}", "warning", idx)
             self.usage.add_video(
                 self.project["usage"],
                 f"video:{video_model['id']}",

@@ -63,6 +63,8 @@ DEFAULTS: dict[str, Any] = {
         "tts_default": "auto",
         "lipsync_default": "auto",
         "comfyui_url": "http://127.0.0.1:8188",
+        "comfyui_endpoints": [],
+        "comfyui_active": "auto",
         "comfyui_workflow": "workflows/ltx_i2v_api.template.json",
         "comfyui_timeout": 1800,
         "video_command": "",

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from . import hardware, media
+from . import endpoints
 from .config import ROOT, Settings, load_settings
 from .downloads import DownloadManager
 from .pipeline import JobManager
@@ -61,6 +62,8 @@ class AppState:
                 "tts": self.settings.models.get("tts_default"),
                 "lipsync": self.settings.models.get("lipsync_default"),
             },
+            "comfyui_endpoints": endpoints.normalized(self.settings),
+            "comfyui_active": endpoints.active_id(self.settings),
             "models_settings": {
                 k: self.settings.models.get(k)
                 for k in (
@@ -205,14 +208,27 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self) -> None:  # noqa: N802
         try:
-            m = re.fullmatch(r"/api/projects/([^/]+)", self._path())
+            s = state()
+            path = self._path()
+            m = re.fullmatch(r"/api/endpoints/([^/]+)", path)
+            if m:
+                endpoints.remove(s.settings, urllib.parse.unquote(m.group(1)))
+                s.registry.invalidate()
+                return self._send_json(
+                    {"ok": True, **endpoints.public_state(s.settings, s.usage, force=True)}
+                )
+            m = re.fullmatch(r"/api/projects/([^/]+)", path)
             if not m:
                 return self._error("Not found", 404)
             pid = m.group(1)
-            p = state().projects.project_dir(pid)
+            p = s.projects.project_dir(pid)
             if p.exists():
                 shutil.rmtree(p)
             self._send_json({"ok": True})
+        except KeyError as exc:
+            self._error(str(exc).strip("'"), 404)
+        except ValueError as exc:
+            self._error(str(exc), 400)
         except Exception as exc:  # noqa: BLE001
             self._error(f"{type(exc).__name__}: {exc}", 500)
 
@@ -233,6 +249,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json({"ok": True, **s.public_config()})
         if path == "/api/models":
             return self._send_json({"ok": True, "models": s.registry.public(force=True)})
+        if path == "/api/endpoints":
+            return self._send_json({"ok": True, **endpoints.public_state(s.settings, s.usage, force=True)})
         if path == "/api/models/downloads":
             return self._send_json({"ok": True, "downloads": s.downloads.status()})
         if path == "/api/voices":
@@ -322,6 +340,28 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json({"ok": True, "download": s.downloads.start(model_id)})
         if path == "/api/models/downloads":
             return self._send_json({"ok": True, "downloads": s.downloads.status()})
+        if path == "/api/endpoints":
+            body = self._read_json()
+            endpoint = endpoints.upsert(s.settings, body)
+            s.registry.invalidate()
+            return self._send_json(
+                {"ok": True, "endpoint": endpoint, **endpoints.public_state(s.settings, s.usage, force=True)}
+            )
+        m = re.fullmatch(r"/api/endpoints/([^/]+)/activate", path)
+        if m:
+            endpoints.set_active(s.settings, urllib.parse.unquote(m.group(1)))
+            s.registry.invalidate()
+            return self._send_json(
+                {"ok": True, **endpoints.public_state(s.settings, s.usage, force=True)}
+            )
+        m = re.fullmatch(r"/api/endpoints/([^/]+)/test", path)
+        if m:
+            endpoint_id = urllib.parse.unquote(m.group(1))
+            state_data = endpoints.public_state(s.settings, s.usage, force=True)
+            row = next((item for item in state_data["endpoints"] if item["id"] == endpoint_id), None)
+            if not row:
+                return self._error("GPU endpoint not found", 404)
+            return self._send_json({"ok": True, "endpoint": row, **state_data})
         m = re.fullmatch(r"/api/projects/([^/]+)/run", path)
         if m:
             return self._send_json({"ok": True, **s.jobs.start(m.group(1))})
